@@ -68,6 +68,7 @@ pub(crate) struct PlayGuard {
 
 impl Client {
     /// Disabled controller for headless unit tests so tests never touch local Discord pipes.
+    #[cfg(test)]
     pub(crate) fn disabled() -> Self {
         Self { inner: None }
     }

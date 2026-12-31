@@ -5,7 +5,7 @@ use serde_json::value::RawValue;
 
 // The first release under this name. Earlier ones look for updates at an address
 // that is gone and hold programs with other names, so they have to be installed by hand.
-const FIRST_RELEASE: &str = "1.0.0";
+const FIRST_RELEASE: &str = "0.0.1";
 const TAG: &str = "busted-";
 
 /// Says in the launcher's bytes which release it is, for [`verify_release`].
@@ -85,7 +85,9 @@ fn fetch<T: DeserializeOwned>(suffix: &str) -> Result<T> {
     // Keep the full release mark in the launcher binary for offline verification.
     std::hint::black_box(RELEASE_MARK);
     let client = http_client(Duration::from_secs(20))?;
-    let request = client.get(format!("{RELEASE_API}{suffix}")).header("Accept", "application/json");
+    let request = client
+        .get(format!("{RELEASE_API}{suffix}"))
+        .header("Accept", "application/vnd.github+json");
     let name = "release metadata";
     let response = download_response(request.send(), name)?;
     serde_json::from_str(&response_text(response, 8 * 1024 * 1024, name)?)
@@ -194,11 +196,48 @@ fn latest_beta(releases: Vec<ReleaseMetadata>) -> Result<UpdateInfo> {
         .context("No valid release found on the beta channel")
 }
 
-pub fn check_for_channel(channel: UpdateChannel) -> Result<UpdateInfo> {
-    match channel {
-        UpdateChannel::Stable => Ok(info(fetch("/latest")?, None, channel)?.1),
-        UpdateChannel::Beta => latest_beta(release_list(fetch("?limit=100")?)),
+fn up_to_date(channel: UpdateChannel) -> UpdateInfo {
+    UpdateInfo {
+        channel,
+        prerelease: false,
+        current_version: CURRENT_VERSION.to_owned(),
+        latest_version: CURRENT_VERSION.to_owned(),
+        update_available: false,
+        release_name: format!("Busted v{CURRENT_VERSION}"),
+        release_url: RELEASE_PAGE.to_owned(),
+        notes: String::new(),
+        asset_url: None,
+        asset_size: None,
+        checksums_url: None,
+        source: RELEASE_HOST.to_owned(),
     }
+}
+
+fn select_for_channel(entries: Vec<Box<RawValue>>, channel: UpdateChannel) -> Result<UpdateInfo> {
+    let releases = release_list(entries);
+    // A brand-new repository with 0 published releases (or only .exe assets matching
+    // the current version) is already up to date rather than an update error.
+    let current = parse_semver(CURRENT_VERSION).context("Invalid launcher version")?;
+    let has_newer_tag = releases.iter().any(|release| {
+        !release.draft
+            && channel_version(&release.tag_name, channel)
+                .is_some_and(|version| version > current)
+    });
+    if let Some(latest) = validated(releases, channel).into_values().next_back() {
+        return Ok(latest);
+    }
+    if !has_newer_tag {
+        return Ok(up_to_date(channel));
+    }
+    match channel {
+        UpdateChannel::Stable => bail!("Latest GitHub release is missing {ASSET_NAME} or {CHECKSUMS_NAME}"),
+        UpdateChannel::Beta => bail!("No valid release found on the beta channel"),
+    }
+}
+
+pub fn check_for_channel(channel: UpdateChannel) -> Result<UpdateInfo> {
+    let entries: Vec<Box<RawValue>> = fetch("?per_page=100")?;
+    select_for_channel(entries, channel)
 }
 
 fn eligible(releases: Vec<ReleaseMetadata>, current: &str, channel: UpdateChannel) -> Result<Vec<UpdateInfo>> {
@@ -212,7 +251,7 @@ fn eligible(releases: Vec<ReleaseMetadata>, current: &str, channel: UpdateChanne
 }
 
 pub fn previous_releases_for_channel(channel: UpdateChannel) -> Result<Vec<UpdateInfo>> {
-    eligible(release_list(fetch("?limit=100")?), CURRENT_VERSION, channel)
+    eligible(release_list(fetch("?per_page=100")?), CURRENT_VERSION, channel)
 }
 
 // The checksum authenticates the ZIP against the release metadata. Check the
@@ -312,8 +351,8 @@ mod tests {
     fn release_tags_require_canonical_semver_under_this_name() {
         for tag in [
             "", "latest", "1.0.0", "v1.0.0", "v0.9.2-vram.1.2.3", "native-renderer-test-1.2.3",
-            "Busted-continued-1.0.0", "busted-v1.2.3", "busted-0.9.9",
-            "busted-1.0.0-rc.1", "busted-1.0", "busted-01.2.3",
+            "Busted-continued-1.0.0", "busted-v1.2.3", "busted-0.0.0",
+            "busted-0.0.1-rc.1", "busted-1.0", "busted-01.2.3",
             "busted-1.02.3", "busted-1.2.03", "busted-1.2.3.4",
             "busted-1.2.3 ", "busted-1.2.3/../", "busted-1.2.3+local",
             "busted-1.2.3-beta.01", "busted-1.2.3-beta..1",
@@ -338,7 +377,7 @@ mod tests {
         for channel in [Beta, Stable] {
             for text in [
                 "v1.0.0/../x", "vv1.0.0", "v 1.0.0", "", "latest", "busted-1.1.3",
-                "1.1.4-beta.03", "1.1.4-beta.3", "v1.1.4-beta.3", "0.9.0", "1.1.3+build",
+                "1.1.4-beta.03", "1.1.4-beta.3", "v1.1.4-beta.3", "0.0.0", "1.1.3+build",
             ] {
                 assert!(selected_tag(text, current, channel).is_err(), "{text}");
             }
@@ -470,7 +509,7 @@ mod tests {
     fn history_excludes_incomplete_drafts_and_duplicates_and_sorts_numerically() {
         let mut input: Vec<_> = [
             "busted-1.0.0", "busted-1.9.0", "busted-1.10.0", "busted-1.0.0",
-            "v0.9.2-vram.1.2.3", "v0.9.2", "v0.4.15", "busted-0.5.0", "busted-2.0.0",
+            "v0.9.2-vram.1.2.3", "v0.9.2", "v0.4.15", "busted-0.0.0", "busted-2.0.0",
         ]
         .map(|tag| fixture(tag))
         .into();
@@ -549,7 +588,7 @@ mod tests {
         for nullable in [false, true] {
             let mut json = serde_json::json!({
                 "tag_name":"busted-1.2.0", "draft":false, "prerelease":false,
-                "html_url":"https://git.gtahub.st/ClemEsBot1/busted/releases/tag/busted-1.2.0"
+                "html_url": format!("{RELEASE_PAGE}/tag/busted-1.2.0")
             });
             if nullable {
                 json["name"] = serde_json::Value::Null;
@@ -564,10 +603,35 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Live read-only request to GTA Hub"]
-    fn gtahub_history_and_exact_tags_are_usable() {
+    fn empty_or_unpackaged_current_release_reports_up_to_date() {
+        let empty = select_for_channel(vec![], Stable).unwrap();
+        assert!(!empty.update_available);
+        assert_eq!(empty.latest_version, CURRENT_VERSION);
+        assert_eq!(empty.source, RELEASE_HOST);
+
+        let exe_only = serde_json::value::to_raw_value(&serde_json::json!({
+            "tag_name": tag_of(CURRENT_VERSION),
+            "draft": false,
+            "prerelease": false,
+            "html_url": format!("{RELEASE_PAGE}/tag/{}", tag_of(CURRENT_VERSION)),
+            "assets": [{
+                "name": "busted-launcher.exe",
+                "size": 1234,
+                "browser_download_url": format!("{RELEASE_PAGE}/download/{}/busted-launcher.exe", tag_of(CURRENT_VERSION))
+            }]
+        }))
+        .unwrap();
+        let current = select_for_channel(vec![exe_only], Stable).unwrap();
+        assert!(!current.update_available);
+        assert_eq!(current.latest_version, CURRENT_VERSION);
+    }
+
+    #[test]
+    #[ignore = "Live read-only request to GitHub Releases"]
+    fn github_history_and_exact_tags_are_usable() {
+        let info = check_for_channel(UpdateChannel::Stable).unwrap();
+        assert_eq!(info.source, "github.com");
         let history = previous_releases_for_channel(Stable).unwrap();
-        // Empty until a second release with an updater is out.
         let Some(first) = history.first() else { return };
         let tag = tag_of(&format!("v{}", first.latest_version));
         let exact = exact_release(&tag, Stable).unwrap();

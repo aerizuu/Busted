@@ -45,16 +45,14 @@ pub(crate) fn installed_build_id(path: &Path) -> Option<String> {
     Some(std::str::from_utf8(stamp).ok()?.trim_end_matches(';').to_owned())
 }
 
-const RELEASE_HOST: &str = "git.gtahub.st";
+const RELEASE_HOST: &str = "github.com";
+const RELEASE_API_HOST: &str = "api.github.com";
 const REFUSED_REDIRECT: &str = "Refusing unexpected or excessive release redirect";
-// This fork's own releases. The original's would replace its fixes.
-const RELEASE_API: &str = "https://git.gtahub.st/api/v1/repos/ClemEsBot1/busted/releases";
-const RELEASE_PAGE: &str = "https://git.gtahub.st/ClemEsBot1/busted/releases";
-/// Where attachments are served. Those uploaded before the repository was
-/// renamed keep the path with its old name.
-const MIRROR_FILES: [&str; 2] = [
-    "https://lucia.st/git/ClemEsBot1/busted/",
-    "https://lucia.st/git/ClemEsBot1/busted/",
+const RELEASE_API: &str = "https://api.github.com/repos/aerizuu/Busted/releases";
+const RELEASE_PAGE: &str = "https://github.com/aerizuu/Busted/releases";
+const ASSET_CDN_HOSTS: &[&str] = &[
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
 ];
 pub const ASSET_NAME: &str = "busted-win64.zip";
 pub const CHECKSUMS_NAME: &str = "SHA256SUMS.txt";
@@ -292,43 +290,55 @@ fn parse_checksum(contents: &str, filename: &str) -> Option<String> {
     None
 }
 
-fn allowed_update_url(url: &str) -> bool {
-    Url::parse(url).is_ok_and(|url| is_release_host(&url))
-}
-
-fn is_release_host(url: &Url) -> bool {
+fn is_https_clean(url: &Url) -> bool {
     url.scheme() == "https"
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none()
-        && url.host_str() == Some(RELEASE_HOST)
 }
 
-// Forgejo redirects each asset to a numbered attachment on lucia.st (#2490).
-// This host may serve the requested file, but cannot supply release metadata.
-fn mirror_attachment(url: &Url) -> Option<(&str, &str)> {
-    let path = MIRROR_FILES
-        .iter()
-        .find_map(|files| url.as_str().strip_prefix(files))?;
-    let (tag, rest) = path.split_once('/')?;
-    let (id, name) = rest.split_once('/')?;
+fn is_release_api(url: &Url) -> bool {
+    is_https_clean(url)
+        && url.host_str() == Some(RELEASE_API_HOST)
+        && (url.path() == "/repos/aerizuu/Busted/releases"
+            || url.path().starts_with("/repos/aerizuu/Busted/releases/"))
+}
+
+fn parse_download_path(path: &str) -> Option<(&str, &str)> {
+    let rest = path.strip_prefix("/aerizuu/Busted/releases/download/")?;
+    let (tag, name) = rest.split_once('/')?;
     history::release_tag(tag)?;
-    (!id.is_empty()
-        && id.bytes().all(|b| b.is_ascii_digit())
-        && matches!(name, CHECKSUMS_NAME | ASSET_NAME))
-    .then_some((tag, name))
+    matches!(name, CHECKSUMS_NAME | ASSET_NAME).then_some((tag, name))
+}
+
+fn is_release_download(url: &Url) -> bool {
+    is_https_clean(url)
+        && url.host_str() == Some(RELEASE_HOST)
+        && parse_download_path(url.path()).is_some()
+}
+
+fn is_asset_cdn(url: &Url) -> bool {
+    is_https_clean(url)
+        && url
+            .host_str()
+            .is_some_and(|host| ASSET_CDN_HOSTS.contains(&host))
+}
+
+fn allowed_update_url(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| is_release_api(&url) || is_release_download(&url))
 }
 
 fn allowed_response_url(url: &Url) -> bool {
-    is_release_host(url) || mirror_attachment(url).is_some()
+    is_release_api(url) || is_release_download(url) || is_asset_cdn(url)
 }
 
 fn allowed_redirect(previous: &[Url], next: &Url) -> bool {
-    // GTA Hub serves metadata directly. Only the requested attachment may redirect.
-    let ([original], Some((tag, name))) = (previous, mirror_attachment(next)) else {
+    // Metadata requests never redirect. Only exact release attachment requests
+    // may redirect to GitHub's release asset CDN.
+    let Some(first) = previous.first() else {
         return false;
     };
-    original.as_str() == format!("{}/download/{tag}/{name}", RELEASE_PAGE)
+    previous.len() <= 2 && is_release_download(first) && is_asset_cdn(next)
 }
 
 fn http_client(timeout: Duration) -> Result<Client> {
@@ -1113,21 +1123,32 @@ mod tests {
         assert!(can_fetch_native_version("1.1.2"));
         assert!(can_fetch_native_version("1.1.2-native.3"));
         assert!(can_fetch_native_version("1.1.2-beta.3"));
-        for bad in ["0.9.9", "1.1.2-beta.03", "1.1.2-beta..3", "1.1.2+local", "native-renderer-test-1"] {
+        for bad in ["0.0.0", "1.1.2-beta.03", "1.1.2-beta..3", "1.1.2+local", "native-renderer-test-1"] {
             assert!(!can_fetch_native_version(bad), "{bad}");
         }
     }
 
     #[test]
-    fn only_gtahub_can_supply_release_metadata_and_assets() {
+    fn only_github_aerizuu_can_supply_release_metadata_and_assets() {
         assert!(allowed_update_url(RELEASE_API));
+        assert!(allowed_update_url(&format!("{RELEASE_PAGE}/download/busted-0.0.1/{ASSET_NAME}")));
         for origin in [
-            "https://git.busted.build", "https://download.busted.build",
-            "https://github.com", "https://api.github.com", "https://objects.githubusercontent.com",
-            "https://git.gtahub.st:8443", "https://user@git.gtahub.st", "http://git.gtahub.st",
+            "https://git.gtahub.st",
+            "https://git.gtahub.st/api/v1/repos/ClemEsBot1/busted/releases",
+            "https://git.busted.build",
+            "https://download.busted.build",
+            "https://github.com",
+            "https://github.com/other/Busted/releases/download/busted-0.0.1/SHA256SUMS.txt",
+            "https://api.github.com",
+            "https://api.github.com/repos/other/Busted/releases",
+            "https://objects.githubusercontent.com",
+            "https://release-assets.githubusercontent.com",
+            "https://github.com:8443/aerizuu/Busted/releases/download/busted-0.0.1/SHA256SUMS.txt",
+            "https://user@github.com/aerizuu/Busted/releases/download/busted-0.0.1/SHA256SUMS.txt",
+            "http://github.com/aerizuu/Busted/releases/download/busted-0.0.1/SHA256SUMS.txt",
         ] {
-            assert!(!allowed_update_url(origin));
-            assert!(!allowed_redirect(&[url(RELEASE_API)], &url(origin)));
+            assert!(!allowed_update_url(origin), "{origin}");
+            assert!(!allowed_redirect(&[url(RELEASE_API)], &url(origin)), "{origin}");
         }
         assert!(!allowed_redirect(&[url(RELEASE_API)], &url(RELEASE_PAGE)));
     }
@@ -1962,20 +1983,21 @@ mod tests {
     }
 
     #[test]
-    fn forgejo_redirects_only_to_the_requested_release_attachment() {
-        for (tag, id, name) in [
-            ("busted-1.2.1", "16108", CHECKSUMS_NAME),
-            ("busted-1.2.1", "16105", ASSET_NAME),
-            ("busted-1.2.0", "14986", CHECKSUMS_NAME),
-            ("busted-1.2.1-beta.10", "100", CHECKSUMS_NAME),
-            ("busted-1.2.1-beta.10", "101", ASSET_NAME),
+    fn github_redirects_only_to_release_asset_cdn() {
+        for (tag, name) in [
+            ("busted-0.0.1", CHECKSUMS_NAME),
+            ("busted-0.0.1", ASSET_NAME),
+            ("busted-1.2.0", CHECKSUMS_NAME),
+            ("busted-1.2.1-beta.10", CHECKSUMS_NAME),
+            ("busted-1.2.1-beta.10", ASSET_NAME),
         ] {
-            let original = url(&format!(
-                "https://git.gtahub.st/ClemEsBot1/busted/releases/download/{tag}/{name}"
-            ));
+            let original = url(&format!("{RELEASE_PAGE}/download/{tag}/{name}"));
             assert!(allowed_update_url(original.as_str()));
-            for repo in ["busted", "busted"] {
-                let attachment = url(&format!("https://lucia.st/git/ClemEsBot1/{repo}/{tag}/{id}/{name}"));
+            for cdn in [
+                "https://release-assets.githubusercontent.com/github-production-release-asset/1/asset?sig=abc",
+                "https://objects.githubusercontent.com/github-production-release-asset-2e65be/1/2?X-Amz-Signature=xyz",
+            ] {
+                let attachment = url(cdn);
                 assert!(!allowed_update_url(attachment.as_str()));
                 assert!(allowed_redirect(&[original.clone()], &attachment));
                 assert!(allowed_response_url(&attachment));
@@ -1984,95 +2006,76 @@ mod tests {
     }
 
     #[test]
-    fn mirror_redirects_require_exact_release_tags() {
-        for tag in ["busted-1.2.10", "busted-10.0.0", "busted-1.2.1-beta"] {
-            let original = url(&format!("{RELEASE_PAGE}/download/{tag}/{ASSET_NAME}"));
-            let next = url(&format!("{}{tag}/1/{ASSET_NAME}", MIRROR_FILES[0]));
-            assert!(allowed_redirect(&[original], &next));
+    fn github_download_urls_require_exact_release_tags() {
+        for tag in ["busted-0.0.1", "busted-1.2.10", "busted-10.0.0", "busted-1.2.1-beta"] {
+            let download = url(&format!("{RELEASE_PAGE}/download/{tag}/{ASSET_NAME}"));
+            assert!(allowed_update_url(download.as_str()), "{tag}");
+            assert!(allowed_redirect(
+                &[download],
+                &url("https://release-assets.githubusercontent.com/asset"),
+            ));
         }
         for tag in [
             "busted-1.2", "busted-1.2.1.0", "busted-1.2.01", "busted-1.2.+1",
             "busted-1.2.1-beta.01", "busted-1.2.1+meta", "busted-v1.2.1", "Busted-continued-1.2.1",
             "busted-", "busted", "v1.2.1", "1.2.1", "v0.9.2-vram.1.2.1",
-            "busted-0.9.9", "busted-1.2.1-beta..2", "native-renderer-test-1.2.1",
+            "busted-0.0.0", "busted-1.2.1-beta..2", "native-renderer-test-1.2.1",
         ] {
-            let next = url(&format!("{}{tag}/1/{ASSET_NAME}", MIRROR_FILES[0]));
-            assert!(!allowed_response_url(&next), "{tag}");
+            let download = url(&format!("{RELEASE_PAGE}/download/{tag}/{ASSET_NAME}"));
+            assert!(!allowed_update_url(download.as_str()), "{tag}");
+            assert!(!allowed_response_url(&download), "{tag}");
         }
     }
 
     #[test]
-    fn the_original_project_cannot_supply_updates() {
+    fn unrelated_github_repos_cannot_supply_updates() {
         let tag = "busted-1.2.1";
         let ours = url(&format!("{RELEASE_PAGE}/download/{tag}/{ASSET_NAME}"));
-        let theirs = url(&format!("https://lucia.st/git/skuza/vodka/{tag}/1/{ASSET_NAME}"));
+        let theirs = url(&format!("https://github.com/ClemEsBot1/busted/releases/download/{tag}/{ASSET_NAME}"));
+        assert!(!allowed_update_url(theirs.as_str()));
         assert!(!allowed_redirect(&[ours], &theirs));
         assert!(!allowed_response_url(&theirs));
     }
 
     #[test]
-    fn mirror_redirect_cannot_switch_host_release_or_file() {
-        let previous = [url(
-            "https://git.gtahub.st/ClemEsBot1/busted/releases/download/busted-1.2.1/SHA256SUMS.txt",
-        )];
+    fn cdn_redirect_cannot_switch_host_scheme_or_bypass_download_origin() {
+        let previous = [url(&format!(
+            "{RELEASE_PAGE}/download/busted-1.2.1/{CHECKSUMS_NAME}"
+        ))];
         for target in [
-            "http://lucia.st/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://lucia.st.evil.example/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://lucia.st@evil.example/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://user:pass@lucia.st/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://lucia.st:8443/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://lucia.st/git/other/busted/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://lucia.st/git/ClemEsBot1/busted-other/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://lucia.st/git/other/busted/busted-1.2.1/16108/SHA256SUMS.txt",
-            "https://lucia.st/git/ClemEsBot1/busted/busted-1.2.1/bad/SHA256SUMS.txt",
-            "https://lucia.st/git/ClemEsBot1/busted/busted-1.2.1//SHA256SUMS.txt",
-            "https://lucia.st/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt/extra",
-            "https://lucia.st/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt?other",
+            "http://release-assets.githubusercontent.com/asset",
+            "https://release-assets.githubusercontent.com.evil.example/asset",
+            "https://release-assets.githubusercontent.com@evil.example/asset",
+            "https://user:pass@release-assets.githubusercontent.com/asset",
+            "https://release-assets.githubusercontent.com:8443/asset",
+            "https://evil.example/asset",
+            "https://github.com/ClemEsBot1/busted-fix/releases/download/busted-1.2.1/SHA256SUMS.txt",
         ] {
             let next = url(target);
             assert!(!allowed_redirect(&previous, &next), "{target}");
             assert!(!allowed_response_url(&next), "{target}");
         }
-        for target in [
-            "https://lucia.st/git/ClemEsBot1/busted/busted-1.2.0/14986/SHA256SUMS.txt",
-            "https://lucia.st/git/ClemEsBot1/busted/busted-1.2.1/16105/busted-win64.zip",
-            "https://github.com/ClemEsBot1/busted-fix/releases/download/busted-1.2.1/SHA256SUMS.txt",
-        ] {
-            assert!(!allowed_redirect(&previous, &url(target)), "{target}");
-        }
     }
 
     #[test]
-    fn mirror_attachment_is_terminal_and_cannot_serve_metadata_or_github() {
-        let attachment = url("https://lucia.st/git/ClemEsBot1/busted/busted-1.2.1/16108/SHA256SUMS.txt");
+    fn asset_cdn_cannot_serve_metadata_or_excessive_hops() {
+        let cdn = url("https://release-assets.githubusercontent.com/github-production-release-asset/1/2");
         for original in [
-            "https://git.gtahub.st/api/v1/repos/ClemEsBot1/busted/releases/latest",
+            RELEASE_API,
             "https://github.com/ClemEsBot1/busted-fix/releases/download/busted-1.2.1/SHA256SUMS.txt",
         ] {
-            assert!(!allowed_redirect(&[url(original)], &attachment));
+            assert!(!allowed_redirect(&[url(original)], &cdn));
         }
-        let mirror =
-            url("https://git.gtahub.st/ClemEsBot1/busted/releases/download/busted-1.2.1/SHA256SUMS.txt");
-        assert!(!allowed_redirect(&[mirror.clone(), attachment], &mirror));
+        let download = url(&format!("{RELEASE_PAGE}/download/busted-1.2.1/{CHECKSUMS_NAME}"));
+        assert!(!allowed_redirect(&[download.clone(), cdn.clone(), cdn.clone()], &cdn));
     }
 
-    /// Network: `cargo test -- --ignored mirror_release_is_usable`.
+    /// Network: `cargo test -- --ignored github_release_check_is_usable`.
     #[test]
     #[ignore]
-    fn mirror_release_is_usable() {
-        let info = check_for_channel(UpdateChannel::Stable).expect("mirror answers");
-        assert_eq!(info.source, "git.gtahub.st");
-        assert!(info.asset_url.as_deref().is_some_and(allowed_update_url));
-        assert!(info.checksums_url.as_deref().is_some_and(allowed_update_url));
-        println!("mirror latest v{} {:?}", info.latest_version, info.asset_url);
-
-        let client = http_client(Duration::from_secs(20)).unwrap();
-        let sums = client.get(info.checksums_url.unwrap()).send().unwrap();
-        assert!(sums.status().is_success());
-        let text = history::response_text(sums, 64 * 1024, CHECKSUMS_NAME).unwrap();
-        assert!(parse_checksum(&text, ASSET_NAME).is_some());
-        let zip = client.head(info.asset_url.unwrap()).send().unwrap();
-        assert!(zip.status().is_success());
-        assert!(allowed_response_url(zip.url()));
+    fn github_release_check_is_usable() {
+        let info = check_for_channel(UpdateChannel::Stable).expect("github answers");
+        assert_eq!(info.source, "github.com");
+        println!("github stable status v{} update_available={}", info.latest_version, info.update_available);
     }
 }

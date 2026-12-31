@@ -59,11 +59,14 @@ struct Launcher {
     discord: discord_rpc::Client,
 }
 
+#[cfg(test)]
 impl Launcher {
     fn new(base: PathBuf) -> Self {
         Self::with_discord(base, discord_rpc::Client::disabled())
     }
+}
 
+impl Launcher {
     fn with_discord(base: PathBuf, discord: discord_rpc::Client) -> Self {
         Self {
             base,
@@ -859,8 +862,8 @@ async fn install_update(
 /// Pages the launcher may open. Only these fixed URLs are accepted.
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("sdk-license", "https://learn.microsoft.com/legal/windows-sdk/license"),
-    ("project", "https://git.gtahub.st/ClemEsBot1/busted"),
-    ("releases", "https://git.gtahub.st/ClemEsBot1/busted/releases"),
+    ("project", "https://github.com/aerizuu/Busted"),
+    ("releases", "https://github.com/aerizuu/Busted/releases"),
     ("report-issue", diagnostics::ISSUE_URL),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
     ("virage", "https://github.com/VIrage-bench/VIrage"),
