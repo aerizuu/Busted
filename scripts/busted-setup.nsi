@@ -23,8 +23,8 @@ Unicode True
 !endif
 
 !define APP_NAME "Busted"
-!define PUBLISHER "ClemEsBot1"
-!define WEBSITE "https://git.gtahub.st/ClemEsBot1/busted"
+!define PUBLISHER "Busted"
+!define WEBSITE "https://github.com/aerizuu/Busted"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define APP_KEY "Software\${APP_NAME}"
 
@@ -106,6 +106,7 @@ Section "Uninstall"
   ; Remove only files/folders installed by Busted (preserve user files if any)
   !include "${UNINSTALL_FILES}"
   Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR\native"
   RMDir "$INSTDIR\shader-replace"
   RMDir "$INSTDIR\scripts"
   RMDir "$INSTDIR\linux"
