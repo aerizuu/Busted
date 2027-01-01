@@ -265,7 +265,7 @@ fn draw(prompt: &Prompt, over: Spot, em: f32, theme: &Theme) -> super::Pane {
     c.outline(area, 16.0, 1.0, theme.line);
     widgets::logo(&mut c, Point::new(left, 15.0), 24.0);
     let at = |x, mid, style| Point::new(x, text::baseline(mid, style));
-    c.text(at(left + 32.0, 27.0, STATUS), "Busted Continued", STATUS, theme.fg);
+    c.text(at(left + 32.0, 27.0, STATUS), "Busted", STATUS, theme.fg);
     let close = design(CLOSE);
     if over == Spot::Close {
         c.rounded(close, 16.0, theme.hover);

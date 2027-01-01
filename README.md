@@ -2,12 +2,12 @@
 
 <img src="launcher/public/brand/logo.png" alt="Busted Logo" width="140" />
 
-**Busted** (`v0.0.2`) is a custom desktop launcher and Windows compatibility runtime for launching and configuring the title on PC, built with Rust and Tauri.
+**Busted** (`v0.0.3`) is a custom desktop launcher and Windows compatibility runtime for launching and configuring the title on PC, built with Rust and Tauri.
 
 > [!NOTE]
 > No game files or copyrighted assets are included in this repository. You need your own copy of the title to run it.
 
-## Highlights (`v0.0.2`)
+## Highlights (`v0.0.3`)
 
 - **Obsidian Theme & Busted Branding:** Black-to-gray (`obsidian`) gradient UI across the launcher, boot splash, icons, and in-game overlays (**F9** / **F10**).
 - **16 Launcher Languages (including Bahasa Indonesia):** Built-in localization across **Play**, **Settings**, **Saves**, **Mods**, and **System**.

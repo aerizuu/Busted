@@ -28,6 +28,7 @@ use std::{path::Path, process::Command};
 pub(crate) fn command(path: impl AsRef<std::ffi::OsStr>) -> Command {
     Command::new(path)
 }
+pub(crate) fn apply_game_priority(_: &mut Command, _: &str) {}
 /// Proton keeps no such log.
 pub(crate) fn recorded_crash() -> Option<(String, u64)> {
     None

@@ -85,6 +85,8 @@ pub struct LaunchOptions {
     /// Zero lets the runtime choose based on the available CPU threads.
     pub subrender_workers: u8,
     pub lazy_pipelines: bool,
+    pub shader_wait_ms: String,
+    pub game_priority: String,
     pub prepare_mode: String,
     // Older profiles encode Full here. Only settings.ini controls the active mode.
     #[serde(rename = "perfOverlay", skip_serializing_if = "Option::is_none")]
@@ -236,6 +238,8 @@ impl Default for LaunchOptions {
             mip_bias: None,
             subrender_workers: 0,
             lazy_pipelines: false,
+            shader_wait_ms: DEFAULT.into(),
+            game_priority: "normal".into(),
             prepare_mode: "full".into(),
             legacy_perf_overlay: None,
             hide_pipeline_banner: false,
@@ -283,6 +287,8 @@ pub(crate) const DLSS_INT8_MODES: &[&str] = &[
 /// `native` is `native/busted-native.exe`, which draws from the game's own data. Windows only.
 pub(crate) const RENDERERS: &[&str] = &["normal", "native"];
 pub(crate) const PREPARE_MODES: &[&str] = &["full", "balanced", "fast"];
+pub(crate) const SHADER_WAIT_MODES: &[&str] = &["default", "1000", "500", "250"];
+pub(crate) const GAME_PRIORITIES: &[&str] = &["normal", "above-normal", "high"];
 pub(crate) const MIN_MEMORY_BUDGET_MB: u64 = 512;
 pub(crate) const MAX_BUDGET_MB: u64 = u64::MAX >> 20;
 pub(crate) const MAX_CACHE_GB: u64 = u64::MAX >> 30;
@@ -561,6 +567,22 @@ impl Config {
             launch.prepare_mode = defaults.prepare_mode;
             dirty = true;
         }
+        if !SHADER_WAIT_MODES.contains(&launch.shader_wait_ms.as_str()) {
+            eprintln!(
+                "Repaired invalid launcher config ({scope}): shader_wait_ms {:?} -> {:?}",
+                launch.shader_wait_ms, defaults.shader_wait_ms
+            );
+            launch.shader_wait_ms = defaults.shader_wait_ms;
+            dirty = true;
+        }
+        if !GAME_PRIORITIES.contains(&launch.game_priority.as_str()) {
+            eprintln!(
+                "Repaired invalid launcher config ({scope}): game_priority {:?} -> {:?}",
+                launch.game_priority, defaults.game_priority
+            );
+            launch.game_priority = defaults.game_priority;
+            dirty = true;
+        }
         if launch.mip_bias.is_some_and(|value| !value.is_finite()) {
             eprintln!("Repaired invalid launcher config ({scope}): non-finite mip_bias -> None");
             launch.mip_bias = None;
@@ -756,6 +778,14 @@ impl Config {
         ensure!(
             PREPARE_MODES.contains(&options.prepare_mode.as_str()),
             "Choose a supported shader preparation mode"
+        );
+        ensure!(
+            SHADER_WAIT_MODES.contains(&options.shader_wait_ms.as_str()),
+            "Choose a supported shader wait limit"
+        );
+        ensure!(
+            GAME_PRIORITIES.contains(&options.game_priority.as_str()),
+            "Choose a supported CPU priority"
         );
         ensure!(
             matches!(options.subrender_workers, 0 | 5..=8),

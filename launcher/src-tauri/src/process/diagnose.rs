@@ -568,6 +568,9 @@ pub(super) fn diagnose_run(
                 "Game Assertion / Breakpoint (0x80000003): Check data\\7952987A\\crashes.log for the +0x offset, or verify your game files.".into()
             }
         }
+        0xCFFF_FFFF => {
+            "Application Hang (0xCFFFFFFF): Windows closed the game because it stopped responding (often during shader compilation or low cache disk space). Wait for shaders to finish or set Settings → Advanced → Performance → Native shader wait limit to 500–1000 ms.".into()
+        }
         0xE06D_7363 => diagnose_cpp_exception(kind, crash_tail),
         78 => {
             "Unsupported GPU (exit 78): Your GPU does not support DirectX 12 Hardware Ray Tracing (DXR), which the game requires (RTX 20-series / RX 6000-series or newer).".into()
@@ -864,6 +867,7 @@ mod primary_tests {
         assert_eq!(code, Some(0x887A_0005_u32 as i32));
         // It used to read "Play ended with exit code 5 (0x00000005)".
         assert!(diagnose_run(Kind::Play, code, None, tail).starts_with("GPU failure (0x887A0005)"));
+        assert!(diagnose_run(Kind::Play, Some(0xCFFF_FFFF_u32 as i32), None, "").starts_with("Application Hang (0xCFFFFFFF)"));
         assert_eq!(
             reported_code("unhandled exception 0xc0000005 at a.dll+0x1"),
             Some(0xC000_0005_u32 as i32)

@@ -295,6 +295,29 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'shaderWaitMs',
+    label: 'Native shader wait limit',
+    description: 'Caps how long Native pauses a draw when an uncompiled shader appears. Lower values (500–1000 ms) prevent multi-second freezes and hangs.',
+    control: 'select',
+    choices: [
+      ['default', 'Default (5s)'],
+      ['1000', '1000 ms · Less stutter'],
+      ['500', '500 ms · Prevent hang'],
+      ['250', '250 ms · Ultra snappy'],
+    ],
+  },
+  {
+    key: 'gamePriority',
+    label: 'Game CPU priority',
+    description: 'Raises the Windows CPU scheduling priority of the game over background apps for steadier frame pacing.',
+    control: 'select',
+    choices: [
+      ['normal', 'Normal'],
+      ['above-normal', 'Above Normal (Recommended)'],
+      ['high', 'High'],
+    ],
+  },
+  {
     key: 'subrenderWorkers',
     label: 'Rendering threads',
     description: 'CPU threads for rendering. Leave on Auto unless testing.',
@@ -778,6 +801,8 @@ export const advancedEngineFields: string[] = [
   'asyncCompute',
   'prepareMode',
   'lazyPipelines',
+  'shaderWaitMs',
+  'gamePriority',
   'gpuCrashDiagnostics',
   'gpuCrashAuto',
   'subrenderWorkers',

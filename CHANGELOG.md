@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.3 - Restore beach sky backdrop and keep Busted B preset art
+
+- **Beach scene preserved:** restored the original evening bay, palms, skyline, and black-to-gray gradient sky backdrop behind Play and the boot splash.
+- **Busted B & chrome polish:** kept the transparent Busted B mark across the quality preset pills (`Max FPS`, `Performance`, `Balanced`, `Quality`, `Max Quality`, `PortWatch test`), header, and boot splash alongside chrome accents.
+
 ## 0.0.2 - Busted identity: the B mark, chrome steel UI and updates from the launcher
 
 - **Busted B logo everywhere:** the handcuff B replaces the old V on the quality preset pills, the header, the boot splash and the brand icon.

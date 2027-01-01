@@ -56,6 +56,8 @@ export interface LaunchOptions {
   mipBias: number | null
   subrenderWorkers: number
   lazyPipelines: boolean
+  shaderWaitMs: 'default' | '1000' | '500' | '250'
+  gamePriority: 'normal' | 'above-normal' | 'high'
   prepareMode: 'full' | 'balanced' | 'fast'
   hidePipelineBanner: boolean
   autoMinimize: boolean

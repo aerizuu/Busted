@@ -84,6 +84,7 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_RT",
     "LARP_SUBRENDER_WORKERS",
     "LARP_LAZY_PIPELINES",
+    "LARP_PC_RENDER_WAIT",
     "LARP_HIDE_PIPELINE_BANNER",
     "LARP_GAME_LANGUAGE",
     "LARP_ULTRAWIDE",
@@ -565,6 +566,9 @@ fn build_for_adapter(
     dlss_presets(&mut child, launch);
     game_options(&mut child, launch);
     child.env("LARP_LAZY_PIPELINES", if launch.lazy_pipelines { "1" } else { "0" });
+    if launch.shader_wait_ms != DEFAULT {
+        child.env("LARP_PC_RENDER_WAIT", &launch.shader_wait_ms);
+    }
     if launch.hide_pipeline_banner {
         child.env("LARP_HIDE_PIPELINE_BANNER", "1");
     }

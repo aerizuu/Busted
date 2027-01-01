@@ -2,7 +2,7 @@ import { closeDropdown, dropdownTarget, syncDropdowns } from './dropdown'
 import { parents } from './pages/settings/sections'
 import { requiredSetupFailure, syncRunnerControls } from './runner-settings'
 import { actionbar, home, requestPlayAfterFocus, updateActionbar, updateTopbarLiveChip } from './actionbar'
-import { applyGraphicsPreset, resetExperimental, startOnQuality, undoGraphicsPreset } from './graphics-presets'
+import { applyBoostFps, applyGraphicsPreset, resetExperimental, startOnQuality, undoBoostFps, undoGraphicsPreset } from './graphics-presets'
 import { clearTrimUndo, handleFitAction } from './vram-fit'
 import { setPlayWhenDone } from './preparation'
 import { checkForUpdates, dismissUpdate, drawUpdateUi, guardRepeat, menuOpener, noteMenuOpener, placeMenu, positionUpdateMenu, showPreviousVersions, showUpdate, updateLocksClose } from './updates'
@@ -960,6 +960,12 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'undo-fit':
       handleFitAction(name)
       break
+    case 'boost-fps':
+      applyBoostFps()
+      break
+    case 'undo-boost':
+      undoBoostFps()
+      break
     case 'graphics-preset':
       clearTrimUndo()
       applyGraphicsPreset(triggerBtn?.dataset.profile ?? '')
@@ -1149,9 +1155,19 @@ function fitShell(): void {
   positionMenus()
 }
 
+let idlePowerHooksReady = false
+function syncVisibilityIdleState(): void {
+  document.documentElement.classList.toggle('is-hidden', document.visibilityState === 'hidden')
+}
+
 function mountShell(): void {
   state.tab = normalizeTab(state.tab)
   listenForClose()
+  if (!idlePowerHooksReady) {
+    idlePowerHooksReady = true
+    document.addEventListener('visibilitychange', syncVisibilityIdleState)
+    syncVisibilityIdleState()
+  }
   window.addEventListener('resize', fitShell)
   void document.fonts.ready.then(fitShell)
   const hubTitle = tx('Open the project page on GTA Hub')

@@ -9,6 +9,19 @@ pub fn command(path: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
+pub(crate) fn apply_game_priority(command: &mut Command, priority: &str) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let class = match priority {
+            "above-normal" => 0x0000_8000, // ABOVE_NORMAL_PRIORITY_CLASS
+            "high" => 0x0000_0080,         // HIGH_PRIORITY_CLASS
+            _ => return,
+        };
+        command.creation_flags(0x0800_0000 | class);
+    }
+}
+
 use crate::{
     config::{Config, GAME_EXE},
     process::Kind,

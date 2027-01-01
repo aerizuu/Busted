@@ -1,5 +1,5 @@
 import type { ConfigFit } from '../../budget'
-import { customPreset, graphicsPresets, matchesPreset } from '../../graphics-presets'
+import { boostFpsHtml, customPreset, graphicsPresets, matchesPreset } from '../../graphics-presets'
 import { t } from '../../i18n'
 import { compactGpuName, displayChoice, el, formatChoiceLabel, formatSliderReadout, replaceContent, settingValue, tx } from '../../render'
 import { state } from '../../state'
@@ -26,7 +26,7 @@ function verdict(fit: ConfigFit, preset?: string): string {
 export function renderGraphicsTop(fit: ConfigFit): string {
   const { current, group, undo } = presetControls(false)
   const label = fit.budget_gb ? `<div class="preset-label">${tx('Quality preset')}</div>` : ''
-  return `<div class="verdict"><h1>${esc(verdict(fit, current && t(current.label)))}</h1>${renderFitHint(fit)}${undo}</div>
+  return `<div class="verdict"><h1>${esc(verdict(fit, current && t(current.label)))}</h1>${renderFitHint(fit)}${boostFpsHtml()}${undo}</div>
     ${label}${group}`
 }
 

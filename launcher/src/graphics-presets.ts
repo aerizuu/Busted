@@ -263,6 +263,7 @@ let historyEntry: { profile: string; dataDir: string; id?: string; undo?: Graphi
 
 export function clearPresetHistory(): void {
   historyEntry = undefined
+  boostUndo = undefined
 }
 
 export function presetHistory(currentId?: string) {
@@ -454,5 +455,65 @@ export function experimentalOverrides(): string[] {
 export function resetExperimental(): void {
   const settings = Object.fromEntries(experimentalOverrides().map(key => [key, 'default']))
   applyPreset({ launch: {}, settings }, t('Reset'))
+  views.refreshSettingsViewPreservingFocus()
+}
+
+let boostUndo: { profile: string; dataDir: string; signature: string; undo: GraphicsPreset } | undefined
+
+const HEAVY_OFF_KEYS = ['neural_rendering', 'ray_reconstruction', 'motion_blur', 'depth_of_field', 'heat_haze', 'dark_edges'] as const
+
+function boostChanges(): Values {
+  const settings: Values = {}
+  for (const key of HEAVY_OFF_KEYS) {
+    if (settingValue(key) === 'on') settings[key] = 'off'
+  }
+  const fg = settingValue('frame_generation')
+  if (fg === '3x' || fg === '4x') settings.frame_generation = '2x'
+  return settings
+}
+
+function boostSignature(): string {
+  return JSON.stringify([...HEAVY_OFF_KEYS, 'frame_generation'].map(key => settingValue(key)))
+}
+
+function canUndoBoost(): boolean {
+  return !!boostUndo
+    && boostUndo.profile === state.config.activeProfile
+    && boostUndo.dataDir === state.config.paths?.dataDir
+    && boostUndo.signature === boostSignature()
+}
+
+/** One-click FPS boost button in Settings -> Graphics. */
+export function boostFpsHtml(): string {
+  if (state.hardwarePending || !state.settingsLoaded) return ''
+  if (Object.keys(boostChanges()).length > 0) {
+    return `<button type="button" class="link-btn" id="boost-fps" data-action="boost-fps">${t('Boost FPS')}</button>`
+  }
+  if (canUndoBoost()) {
+    return `<span class="fit-hint">${t('Heavy effects turned off.')} <button type="button" class="link-btn" id="undo-boost" data-action="undo-boost">${t('Undo')}</button></span>`
+  }
+  return ''
+}
+
+export function applyBoostFps(): void {
+  if (state.hardwarePending || !state.settingsLoaded || state.editingProfile) return
+  const settings = boostChanges()
+  if (!Object.keys(settings).length) return
+  const edit: GraphicsPreset = { launch: {}, settings }
+  const undo = presetUndo(edit)
+  applyPreset(edit, t('Boost FPS'))
+  boostUndo = {
+    profile: state.config.activeProfile,
+    dataDir: state.config.paths?.dataDir ?? '',
+    signature: boostSignature(),
+    undo,
+  }
+  views.refreshSettingsViewPreservingFocus()
+}
+
+export function undoBoostFps(): void {
+  if (!canUndoBoost() || state.editingProfile) return
+  applyPreset(boostUndo!.undo, t('Undo'))
+  boostUndo = undefined
   views.refreshSettingsViewPreservingFocus()
 }

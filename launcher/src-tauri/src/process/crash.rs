@@ -209,6 +209,16 @@ const RULES: &[Rule] = &[
     Rule("heap", |e| e.code == 0xc000_0374, Unknown, "The game's memory was damaged earlier in the run (heap corruption). The address only shows where it was noticed.", &[LOGS, UPDATE]),
     Rule("stack", |e| e.code == 0xc000_00fd, Unknown, "A game thread ran out of stack space.", &[LOGS, UPDATE]),
     Rule("breakpoint", |e| e.code == 0x8000_0003, Unknown, "The game stopped at a breakpoint or a failed internal check.", &[LOGS, VERIFY]),
+    Rule(
+        "app-hang",
+        |e| e.code == 0xcfff_ffff,
+        Likely,
+        "Windows closed the game because it stopped responding during a heavy frame or shader compile stall.",
+        &[
+            "Move Shader Cache Directory to a drive with more than 4 GB free, or wait for Preparing shaders to finish.",
+            "Set Settings → Advanced → Performance → Native shader wait limit to 500 ms or 1000 ms, or click Boost FPS in Settings → Graphics.",
+        ],
+    ),
     Rule("cpp", |e| e.code == 0xe06d_7363, Unknown, "The game or one of its components could not handle a C++ exception.", &[LOGS, UPDATE]),
     Rule("dxr", |e| e.code == 78, Likely, "The game could not use hardware ray tracing.", &[SYSTEM]),
     Rule("unknown", |_| true, Unknown, "The game closed unexpectedly. The exit code alone does not explain why.", &[LOGS, UPDATE]),
@@ -926,5 +936,9 @@ mod tests {
         let unreported = card(BREAKPOINT, &[av], None);
         assert_eq!((unreported.id, unreported.exception_code), ("breakpoint", None));
         assert_eq!(unreported.faulting_module, None);
+
+        let hang = card(0xcfff_ffff, &[], None);
+        assert_eq!(hang.id, "app-hang");
+        assert_eq!(hang.confidence, Likely);
     }
 }

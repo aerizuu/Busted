@@ -272,6 +272,9 @@ impl Runner {
             anyhow::bail!(why);
         }
         let mut first = planned(&ctx, &config, &root, kind, false)?;
+        if kind == Kind::Play {
+            crate::platform::apply_game_priority(&mut first, &config.launch.game_priority);
+        }
         self.check_cancelled()?;
         #[cfg(windows)]
         if kind == Kind::Play && hosted::chosen(&config, kind) {
