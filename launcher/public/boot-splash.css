@@ -9,7 +9,7 @@ html, body {
   z-index: 9999;
   display: grid;
   place-items: center;
-  background: linear-gradient(var(--sky-top, #161616), var(--sky-mid, #3c3c3c) 58%, var(--sky-low, #7d7d7d) 88%, var(--sky-end, #b5b5b5));
+  background: radial-gradient(ellipse at 50% 38%, #26262a 0%, #0c0c0d 55%, #030303 100%);
   opacity: 1;
 }
 
@@ -24,14 +24,17 @@ html, body {
 
 .boot-splash-mark {
   display: block;
-  width: 132px;
-  height: 132px;
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 30px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 24px rgba(255, 255, 255, 0.1));
 }
 
 .boot-splash-word {
   font: 800 34px/1 var(--font-display, system-ui, sans-serif);
-  letter-spacing: -0.01em;
-  color: var(--day, #f2f2f2);
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: #e9e9ec;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -6,6 +6,7 @@ import { state } from '../../state'
 import { esc } from '../../ui'
 import { renderFitHint } from '../../vram-fit'
 import { settingCopy } from './copy'
+import markUrl from '../../assets/busted-b-mask.png'
 import { presetControls } from './presets'
 
 const customHint = 'Your own mix of the settings below.'
@@ -51,11 +52,13 @@ export function showPreset(id?: string): void {
     <dl class="costs">${facts.map(([key, text]) => `<div><dt>${tx(settingCopy[key].label)}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>`
 }
 
-// The logo, coarser or finer like the picture each preset gives.
-const letter = 'M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z'
+// The Busted B, coarser or finer like the picture each preset gives.
+const mark = new Image()
+mark.src = markUrl
+const markReady = mark.decode().then(() => true, () => false)
 
-function drawArt(): void {
-  const path = new Path2D(letter)
+async function drawArt(): Promise<void> {
+  if (!await markReady) return
   for (const canvas of document.querySelectorAll<HTMLCanvasElement>('.look canvas')) {
     const context = canvas.getContext('2d')
     const id = canvas.dataset.art!
@@ -67,30 +70,30 @@ function drawArt(): void {
     if (!context || !draw) continue
     const look = canvas.closest<HTMLElement>('.look')!
     const color = getComputedStyle(look).color
-    const alpha = look.getAttribute('aria-checked') === 'true' ? 0.24 : 0.15
-    draw.scale(grid / 330, grid / 330)
-    draw.translate(-604, -575)
-    draw.fillStyle = draw.strokeStyle = color
-    draw.fill(path)
+    const alpha = look.getAttribute('aria-checked') === 'true' ? 0.3 : 0.2
+    draw.imageSmoothingQuality = 'high'
+    draw.drawImage(mark, 0, 0, grid, grid)
     if (id === 'quality' || id === 'max-quality') {
-      draw.save()
-      draw.clip(path)
+      // Fine hatching over the letter: the sharper presets look machined.
       draw.globalCompositeOperation = 'destination-out'
-      draw.lineWidth = 5
+      draw.lineWidth = Math.max(1, grid / 90)
       draw.beginPath()
-      for (let x = -40; x < 60; x++) {
-        draw.moveTo(560 + x * 15, 900)
-        draw.lineTo(640 + x * 15, 560)
+      for (let x = -grid; x < grid * 2; x += grid / 34) {
+        draw.moveTo(x, grid)
+        draw.lineTo(x + grid * 0.3, 0)
       }
       draw.stroke()
-      draw.restore()
-      draw.lineWidth = 7
-      draw.stroke(path)
+      draw.globalCompositeOperation = 'source-over'
     }
     context.clearRect(0, 0, size, size)
-    context.globalAlpha = alpha
     if (grid === size) {
+      context.globalAlpha = alpha
       context.drawImage(source, 0, 0)
+      context.globalCompositeOperation = 'source-atop'
+      context.globalAlpha = 1
+      context.fillStyle = color
+      context.fillRect(0, 0, size, size)
+      context.globalCompositeOperation = 'source-over'
       continue
     }
     const pixels = draw.getImageData(0, 0, grid, grid).data
@@ -106,11 +109,10 @@ function drawArt(): void {
     }
   }
 }
-
 export function drawGraphicsTop(fit: ConfigFit, show: boolean): void {
   const host = el('graphics-top')
   if (!host) return
   host.hidden = !show
   replaceContent(host, show ? renderGraphicsTop(fit) : '')
-  if (show) drawArt()
+  if (show) void drawArt()
 }

@@ -115,6 +115,7 @@ import './theme.css'
 import './style.css'
 import './shell.css'
 import './redesign.css'
+import './busted.css'
 import './splash.css'
 import { showRow, stepRow } from './pages/settings/selector'
 
