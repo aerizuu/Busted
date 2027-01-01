@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.2 - Busted identity: the B mark, chrome steel UI and updates from the launcher
+
+- **Busted B logo everywhere:** the handcuff B replaces the old V on the quality preset pills, the header, the boot splash and the brand icon.
+- **New look:** black steel theme with chrome buttons and headings, a chain and patrol-light backdrop on Play, and a fine steel grain. Other palettes keep their own colours.
+- **Updates from the launcher:** the launcher checks the Busted releases on GitHub (tags `busted-X.Y.Z`) and installs this version from there.
+
 ## 0.0.1 - Busted rebrand, Obsidian UI, Indonesian localization, and Discord RPC
 
 - **Rebrand & Obsidian default theme:** updated the UI, desktop icons, boot splash, and in-game overlay from Vodka to Busted with a black-to-gray (`obsidian`) gradient default.
