@@ -6,7 +6,6 @@ import { state } from '../../state'
 import { esc } from '../../ui'
 import { renderFitHint } from '../../vram-fit'
 import { settingCopy } from './copy'
-import markUrl from '../../assets/busted-b-mask.png'
 import { presetControls } from './presets'
 
 const customHint = 'Your own mix of the settings below.'
@@ -53,12 +52,20 @@ export function showPreset(id?: string): void {
 }
 
 // The Busted B, coarser or finer like the picture each preset gives.
-const mark = new Image()
-mark.src = markUrl
-const markReady = mark.decode().then(() => true, () => false)
+let markReady: Promise<HTMLImageElement | null> | undefined
+
+function loadMark(): Promise<HTMLImageElement | null> {
+  return (markReady ??= new Promise(resolve => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null)
+    img.src = '/brand/b-mask.png'
+  }))
+}
 
 async function drawArt(): Promise<void> {
-  if (!await markReady) return
+  const mark = await loadMark()
+  if (!mark) return
   for (const canvas of document.querySelectorAll<HTMLCanvasElement>('.look canvas')) {
     const context = canvas.getContext('2d')
     const id = canvas.dataset.art!
@@ -85,6 +92,7 @@ async function drawArt(): Promise<void> {
       draw.stroke()
       draw.globalCompositeOperation = 'source-over'
     }
+    context.globalCompositeOperation = 'source-over'
     context.clearRect(0, 0, size, size)
     if (grid === size) {
       context.globalAlpha = alpha
@@ -107,6 +115,7 @@ async function drawArt(): Promise<void> {
         context.fillRect(x * step + 0.5, y * step + 0.5, step - 1.5, step - 1.5)
       }
     }
+    context.globalAlpha = 1
   }
 }
 export function drawGraphicsTop(fit: ConfigFit, show: boolean): void {
